@@ -68,7 +68,11 @@ function errText(e) {
   if (m.includes('url_norm')) return 'Заявка с такой ссылкой уже есть';
   if (m.includes('sources_name_uniq')) return 'Источник с таким названием уже есть';
   if (m.includes('Invalid login')) return 'Неверная почта или пароль';
-  if (m.includes('Email not confirmed')) return 'Почта ещё не подтверждена — откройте письмо от Supabase';
+  if (m.includes('Email not confirmed')) return 'Почта не подтверждена. Администратору нужно выключить «Confirm email» в Supabase (см. инструкцию)';
+  if (m.includes('Database error saving new user') || m.includes('списке доступа')) return 'Этой почты нет в списке команды. Попросите администратора добавить её на экране «Команда»';
+  if (m.includes('allowed_emails_pkey')) return 'Эта почта уже есть в списке';
+  if (m.includes('allowed_emails_email_check')) return 'Похоже, это не адрес почты';
+  if (m.includes('последнего администратора')) return 'Нельзя убрать последнего администратора';
   if (m.includes('already registered')) return 'Такая почта уже зарегистрирована — войдите';
   if (m.includes('Password should be')) return 'Пароль слишком короткий (минимум 8 символов)';
   if (m.includes('Failed to fetch')) return 'Нет связи с базой. Проверьте интернет и config.js';
@@ -112,7 +116,9 @@ function renderAuth(mode = 'in', note) {
       } else if (mode === 'up') {
         if (pass.value.length < 8) throw new Error('Password should be at least 8');
         const r = await API.signUp(email.value.trim(), pass.value, name.value.trim());
-        if (r && !r.session) return renderAuth('in', 'Готово! Откройте письмо и подтвердите почту, затем войдите.');
+        if (r && !r.session) {
+          try { await API.signIn(email.value.trim(), pass.value); } catch { return renderAuth('in', 'Аккаунт создан. Войдите со своей почтой и паролем.'); }
+        }
         await start();
       } else {
         await API.signIn(email.value.trim(), pass.value);
@@ -135,7 +141,7 @@ function renderAuth(mode = 'in', note) {
     h('p', { class: 'small muted', style: 'margin-top:16px' },
       mode === 'in' ? h('button', { type: 'button', class: 'linkbtn', onclick: () => renderAuth('reset') }, 'Забыли пароль?')
         : mode === 'reset' ? h('button', { type: 'button', class: 'linkbtn', onclick: () => renderAuth('in') }, '← Ко входу')
-          : 'После регистрации администратор должен подтвердить доступ.')));
+          : 'Регистрация открыта только для почт, которые администратор добавил на экране «Команда».')));
 }
 
 function renderSetPassword() {
@@ -153,8 +159,8 @@ function renderSetPassword() {
 
 function renderPending() {
   $('app').replaceChildren(h('div', { class: 'auth' },
-    h('h1', {}, 'Доступ ожидает подтверждения'),
-    h('p', { class: 'muted' }, `Вы вошли как ${S.me.email}. Администратор должен подтвердить вас на экране «Команда». После этого обновите страницу.`),
+    h('h1', {}, 'Нет доступа'),
+    h('p', { class: 'muted' }, `Почты ${S.me.email} нет в списке команды. Попросите администратора добавить её на экране «Команда», затем нажмите «Обновить».`),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary', onclick: () => location.reload() }, 'Обновить'),
       h('button', { class: 'btn', onclick: () => API.signOut() }, 'Выйти'))));

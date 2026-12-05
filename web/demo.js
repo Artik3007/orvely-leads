@@ -57,6 +57,7 @@ window.makeDemoApi = function () {
   events.push({ id: 100, lead_id: rep.id, at: day(1, 17), actor: 'Grok Bot', kind: 'reply', summary: 'Ответ клиента от Jordan Lee' });
 
   const actor = me.full_name;
+  const allowed = members.map((m) => ({ email: m.email, added_by: 'Система', created_at: day(30) }));
   const nameOf = (arr, id) => arr.find((x) => x.id === id)?.name ?? null;
   const view = (l) => ({
     ...l,
@@ -163,5 +164,12 @@ window.makeDemoApi = function () {
     async updateCompany(id, patch) { Object.assign(companies.find((c) => c.id === id), patch); },
     async members() { return later(members); },
     async updateMember(user_id, patch) { Object.assign(members.find((m) => m.user_id === user_id), patch); },
+    async allowedEmails() { return later(allowed); },
+    async addAllowedEmail(email) {
+      const e = email.trim().toLowerCase();
+      if (allowed.some((a) => a.email === e)) throw new Error('allowed_emails_pkey');
+      allowed.push({ email: e, added_by: actor, created_at: new Date().toISOString() });
+    },
+    async removeAllowedEmail(email) { allowed.splice(allowed.findIndex((a) => a.email === email), 1); },
   };
 };

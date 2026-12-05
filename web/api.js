@@ -26,7 +26,8 @@ window.makeSupabaseApi = function (cfg) {
       const s = await this.session();
       if (!s) return null;
       const rows = must(await sb.from('members').select('*').eq('user_id', s.user.id));
-      return rows[0] || { email: s.user.email, approved: false, role: 'member' };
+      const allowed = must(await sb.rpc('is_member'));
+      return { ...(rows[0] || { email: s.user.email, role: 'member' }), approved: allowed === true };
     },
 
     async facets() { return must(await sb.rpc('lead_facets')); },
@@ -104,6 +105,9 @@ window.makeSupabaseApi = function (cfg) {
 
     async members() { return must(await sb.from('members').select('*').order('created_at')); },
     async updateMember(user_id, patch) { must(await sb.from('members').update(patch).eq('user_id', user_id)); },
+    async allowedEmails() { return must(await sb.from('allowed_emails').select('*').order('created_at')); },
+    async addAllowedEmail(email) { must(await sb.from('allowed_emails').insert({ email: email.trim().toLowerCase() })); },
+    async removeAllowedEmail(email) { must(await sb.from('allowed_emails').delete().eq('email', email)); },
     async deleteMember(user_id) { must(await sb.from('members').delete().eq('user_id', user_id)); },
   };
 };

@@ -155,31 +155,49 @@ function sourceRow(s, pct) {
   return tr;
 }
 
-// ---------- Команда (подтверждение пользователей) ----------
+// ---------- Команда: кто может войти ----------
 async function renderTeam() {
   const isAdmin = S.me.role === 'admin';
+  const email = h('input', { class: 'input', type: 'email', placeholder: 'почта@пример.com' });
   $('page').replaceChildren(
     pageHead('Команда'),
     h('p', { class: 'muted', style: 'margin:-10px 0 16px' }, isAdmin
-      ? 'Новые пользователи регистрируются сами, но видят данные только после вашего подтверждения.'
-      : 'Подтверждать новых пользователей может только администратор.'),
+      ? 'Добавьте почту — и этот человек сможет сам зарегистрироваться и сразу войти. Без писем и подтверждений. Чужие почты зарегистрироваться не смогут.'
+      : 'Добавлять и убирать людей может только администратор.'),
+    isAdmin ? h('form', {
+      class: 'toolbar', onsubmit: async (e) => {
+        e.preventDefault();
+        if (!email.value.trim()) return toast('Введите почту', true);
+        if (await guard(() => API.addAllowedEmail(email.value), 'Почта добавлена. Отправьте человеку ссылку на панель')) renderTeam();
+      },
+    }, h('div', { style: 'flex:1;min-width:200px' }, email), h('button', { class: 'btn primary', type: 'submit' }, '+ Добавить почту')) : null,
     h('div', { class: 'box', id: 'team' }, h('div', { class: 'empty' }, 'Загрузка…')));
-  const rows = await API.members();
+  const [list, members] = await Promise.all([API.allowedEmails(), API.members()]);
+  const byEmail = Object.fromEntries(members.map((m) => [m.email.trim().toLowerCase(), m]));
   $('team').replaceChildren(h('table', { class: 't' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Имя'), h('th', {}, 'Почта'), h('th', {}, 'Роль'), h('th', {}, 'Доступ'), h('th', {}, ''))),
-    h('tbody', {}, rows.map((m) => h('tr', { style: 'cursor:default' },
-      h('td', { class: 'co' }, m.full_name || '—', m.user_id === S.me.user_id ? h('span', { class: 'tag acc' }, 'вы') : null),
-      h('td', { class: 'small' }, m.email),
-      h('td', {}, m.role === 'admin' ? 'Администратор' : 'Участник'),
-      h('td', {}, m.approved ? h('span', { class: 'st st-replied' }, 'Есть') : h('span', { class: 'st st-rejected' }, 'Ждёт подтверждения')),
-      h('td', { class: 'nowrap', style: 'text-align:right' }, isAdmin && m.user_id !== S.me.user_id ? [
-        m.approved
-          ? h('button', { class: 'btn sm', onclick: () => setMember(m, { approved: false }, `Закрыть доступ для ${m.email}?`) }, 'Закрыть доступ')
-          : h('button', { class: 'btn sm primary', onclick: () => setMember(m, { approved: true }) }, 'Подтвердить'),
-        ' ',
-        h('button', { class: 'btn sm ghost', onclick: () => setMember(m, { role: m.role === 'admin' ? 'member' : 'admin' }, m.role === 'admin' ? null : `Сделать ${m.email} администратором? Этот человек сможет подтверждать других.`) },
-          m.role === 'admin' ? 'Снять админа' : 'Сделать админом'),
-      ] : null))))));
+    h('thead', {}, h('tr', {}, h('th', {}, 'Почта'), h('th', {}, 'Имя'), h('th', {}, 'Роль'), h('th', {}, 'Статус'), h('th', {}, ''))),
+    h('tbody', {}, list.map((a) => {
+      const m = byEmail[a.email];
+      const self = m && m.user_id === S.me.user_id;
+      return h('tr', { style: 'cursor:default' },
+        h('td', { class: 'co' }, a.email, self ? h('span', { class: 'tag acc' }, 'вы') : null),
+        h('td', {}, m?.full_name || '—'),
+        h('td', {}, m ? (m.role === 'admin' ? 'Администратор' : 'Участник') : '—'),
+        h('td', { class: 'small' }, m ? h('span', { class: 'st st-replied' }, 'Зарегистрирован') : h('span', { class: 'muted' }, 'Ещё не зарегистрировался')),
+        h('td', { class: 'nowrap', style: 'text-align:right' }, isAdmin && !self ? [
+          m ? h('button', {
+            class: 'btn sm ghost',
+            onclick: () => setMember(m, { role: m.role === 'admin' ? 'member' : 'admin' }, m.role === 'admin' ? null : `Сделать ${a.email} администратором? Этот человек сможет добавлять и убирать других.`),
+          }, m.role === 'admin' ? 'Снять админа' : 'Сделать админом') : null,
+          ' ',
+          h('button', {
+            class: 'btn sm ghost danger', onclick: async () => {
+              if (!confirm(`Убрать ${a.email} из команды? Доступ к панели закроется сразу.`)) return;
+              if (await guard(() => API.removeAllowedEmail(a.email), 'Доступ закрыт')) renderTeam();
+            },
+          }, 'Убрать'),
+        ] : null));
+    }))));
 }
 async function setMember(m, patch, question) {
   if (question && !confirm(question)) return;
