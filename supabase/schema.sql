@@ -793,3 +793,33 @@ create policy allowed_emails_insert on public.allowed_emails for insert to authe
 create policy allowed_emails_delete on public.allowed_emails for delete to authenticated using (public.is_admin());
 revoke all on public.allowed_emails from anon;
 revoke update on public.allowed_emails from authenticated;
+
+-- ---------------------------------------------------------------------
+-- Права доступа к таблицам для панели и агента.
+-- В новых проектах Supabase таблицы по умолчанию закрыты для API,
+-- поэтому права выдаются явно. Кто что видит, дальше решает RLS.
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;
+
+-- Сужаем: гостям без входа — ничего
+revoke all on all tables in schema public from anon;
+-- История изменений только для чтения, пользователей создаёт сама регистрация
+revoke insert, update, delete on public.lead_events from authenticated;
+revoke insert on public.members from authenticated;
+revoke update on public.allowed_emails from authenticated;
+-- Функции агента — только для Edge Function (сервисный ключ)
+revoke execute on function public.agent_upsert_lead(jsonb), public.agent_add_leads(jsonb),
+  public.agent_update_lead(jsonb), public.agent_check(jsonb), public.agent_add_reply(jsonb),
+  public.agent_sources(), public._agent_patch(jsonb), public._agent_apply(uuid, jsonb), public._agent_find(jsonb)
+  from public, anon, authenticated;
+grant execute on function public.agent_upsert_lead(jsonb), public.agent_add_leads(jsonb),
+  public.agent_update_lead(jsonb), public.agent_check(jsonb), public.agent_add_reply(jsonb),
+  public.agent_sources(), public._agent_patch(jsonb), public._agent_apply(uuid, jsonb), public._agent_find(jsonb)
+  to service_role;
+revoke execute on function public.ensure_company(text), public.ensure_source(text), public.lead_facets() from public, anon;
+
+-- Чтобы API сразу увидел изменения
+notify pgrst, 'reload schema';

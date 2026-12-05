@@ -75,6 +75,7 @@ function errText(e) {
   if (m.includes('последнего администратора')) return 'Нельзя убрать последнего администратора';
   if (m.includes('already registered')) return 'Такая почта уже зарегистрирована — войдите';
   if (m.includes('Password should be')) return 'Пароль слишком короткий (минимум 8 символов)';
+  if (m.includes('permission denied') || m.includes('allowed_emails') && m.includes('schema cache')) return 'База ещё не обновлена: запустите файл supabase/update-access.sql в Supabase → SQL Editor (см. инструкцию)';
   if (m.includes('Failed to fetch')) return 'Нет связи с базой. Проверьте интернет и config.js';
   return m;
 }
